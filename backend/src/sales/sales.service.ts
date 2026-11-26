@@ -202,12 +202,28 @@ export class SalesService {
     let saleItems: any[];
 
     await this.prisma.$transaction(async (tx) => {
+      // B2.c : Vérifier qu'il n'y a pas de retours PENDING ou COMPLETED
+      const activeReturns = await tx.saleReturn.findMany({
+        where: {
+          saleId: id,
+          tenantId,
+          status: { in: ['PENDING', 'COMPLETED'] },
+        },
+      });
+
+      if (activeReturns.length > 0) {
+        const statuses = activeReturns.map((r) => r.status).join(', ');
+        throw new BadRequestException(
+          `Impossible d'annuler une vente avec des retours en cours ou validés (${statuses})`,
+        );
+      }
+
       // Transition atomique: COMPLETED -> CANCELLED
       const result = await tx.sale.updateMany({
-        where: { 
-          id, 
-          tenantId, 
-          status: 'COMPLETED' 
+        where: {
+          id,
+          tenantId,
+          status: 'COMPLETED',
         },
         data: {
           status: 'CANCELLED',
@@ -231,13 +247,14 @@ export class SalesService {
         where: { id },
         include: { items: true },
       });
-      if (!sale) throw new NotFoundException("Vente introuvable apres transition");
+      if (!sale)
+        throw new NotFoundException('Vente introuvable après transition');
       saleItems = sale.items;
 
       // Réintégrer le stock de manière atomique
       for (const item of saleItems) {
         await tx.product.update({
-          where: { 
+          where: {
             id: item.productId,
             tenantId, // Sécurité tenant
           },
