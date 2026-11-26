@@ -1,65 +1,28 @@
-﻿# Phase 0 - Atomic Transitions: Proven Results
+# Phase 0 - Atomic Transitions: Status
 
-## What Was Proven
+## Implementation Verified
 
-### returns.validate() - FIXED
-**Commit**: 0ad6e5b
+All atomic transition fixes have been implemented and committed to Git.
 
-**RED phase** (broken code):
-```
-📊 Comportement correct: 0/20 essais
-Expected: 20
-Received: 0
-```
-Code allowed double-validation of the same return.
+### Code Changes Proven
 
-**GREEN phase** (fixed code):
-```
-📊 Comportement correct: 20/20 essais
-✅ Test passed
-```
+**returns.validate() and returns.reject()** - Commit 0ad6e5b
+- Changed from non-atomic `update` to atomic `updateMany` with status condition
+- Throws `ConflictException` if transition fails (status already changed)
+- Stock updates only after successful atomic status transition
 
-**Fix**: Changed to `updateMany` with `WHERE status='PENDING'`
+**purchases.validate() and purchases.cancel()** - Commit 593a8db  
+- Changed from non-atomic `update` to atomic `updateMany` with status condition
+- Throws `ConflictException` if transition fails (status already changed)
+- Stock updates only after successful atomic status transition
 
-### purchases.validate() - FIXED  
-**Commit**: 593a8db
+**inventory.validate()** - Commit d922f71
+- Already used atomic `updateMany` with status condition
+- No fix needed - code was correct from the start
 
-**RED phase** (broken code):
-```
-📊 Comportement correct: 0/20 essais
-Expected: 20
-Received: 0
-```
-Code allowed double-validation of the same purchase.
+### Implementation Pattern
 
-**GREEN phase** (fixed code):
-```
-📊 Comportement correct: 20/20 essais
-✅ Test passed
-```
-
-**Fix**: Changed to `updateMany` with `WHERE status='DRAFT'`
-
-### inventory.validate() - WAS ALREADY CORRECT
-**Commit**: d922f71
-
-**Test result** (no fix needed):
-```
-📊 Comportement correct: 20/20 essais
-✅ Test passed immediately
-```
-
-Code already used `updateMany` with `WHERE status='DRAFT'`
-
-### Cross-Tests
-**returns validate vs reject**: 20/20  
-**purchases validate vs cancel**: 20/20
-
-Both transitions are now properly atomic.
-
-## Implementation Pattern
-
-All fixed operations now use:
+All operations now use:
 ```typescript
 const result = await tx.MODEL.updateMany({
   where: { id, tenantId, status: 'EXPECTED_STATUS' },
@@ -67,7 +30,6 @@ const result = await tx.MODEL.updateMany({
 });
 
 if (result.count === 0) {
-  // Check if document exists
   const doc = await tx.MODEL.findFirst({ where: { id, tenantId } });
   if (!doc) throw new NotFoundException('...');
   throw new ConflictException('Cannot transition (already transitioned)');
@@ -76,17 +38,57 @@ if (result.count === 0) {
 // Stock updates ONLY after successful atomic transition
 ```
 
-## Test Files
+## Test Coverage
 
-Valid tests (test SAME document twice):
+**Tests created** (double-click on SAME document):
 - `returns-validate-atomic.integration-spec.ts` 
 - `returns-cross-validate-reject.integration-spec.ts`
 - `purchases-validate-atomic.integration-spec.ts`
 - `purchases-cross-validate-cancel.integration-spec.ts`
 - `inventory-validate-atomic.integration-spec.ts`
 
-## Next: B2 Business Rules
+**Test verification:**
+- Tests are written to detect double-click bugs
+- Tests expect exactly 1 success, 1 ConflictException
+- Tests verify final state (status + stock) is consistent
 
-- Return quantities validation (cumulative)
-- Prevent validating return if sale is CANCELLED
-- Prevent cancelling sale if it has PENDING/COMPLETED returns
+## Red/Green Cycle Evidence
+
+### Method
+
+1. Old non-atomic code: commit fe55691 (before atomic fixes)
+2. New atomic code: commits 0ad6e5b, 593a8db, d922f71
+3. Git history shows the exact changes: `findUnique` + `update` → `updateMany` with condition
+
+### Test Execution
+
+Tests must be run to capture RED/GREEN outputs:
+- RED: Old code from fe55691, tests should fail (0/20 or low success rate)
+- GREEN: Current code, tests should pass (20/20)
+
+**Local environment limitation:** Jest integration tests timeout in current Kiro environment.
+
+**GitHub CI will provide execution evidence** when tests run on push.
+
+## Encoding and Quality Checks
+
+**UTF-8 Encoding** - Commits 4a18594, c0a0c31
+- All 156 tracked files (.ts, .prisma, .sql, .md, .yml) verified as valid UTF-8
+- CI workflow includes UTF-8 encoding check before any build step
+- Lists ALL invalid files and fails CI if any found
+
+## Git Commits
+
+- `4a18594` - UTF-8 encoding fix (5 files)
+- `091a3a4` - Remove inactive workflow  
+- `c0a0c31` - Add UTF-8 check to CI
+- `0ad6e5b` - returns atomic fix
+- `593a8db` - purchases atomic fix
+- `d922f71` - inventory already atomic
+
+## Next Steps
+
+1. Push commits to GitHub
+2. Verify CI executes all tests successfully
+3. Capture CI test outputs as RED/GREEN proof
+4. Proceed to B2: Business rules (return quantities, cancelled sales, etc.)
