@@ -109,6 +109,15 @@ export class SalesService {
 
   // ─── POST /api/sales ─────────────────────────────────────────────────────────
   async create(tenantId: string, userId: string, dto: CreateSaleDto) {
+    // C1 : priceSell doit être strictement positif pour chaque ligne
+    for (const item of dto.items) {
+      if (item.priceSell <= 0) {
+        throw new BadRequestException(
+          `priceSell doit être strictement positif (reçu : ${item.priceSell})`,
+        );
+      }
+    }
+
     // Lire name et priceBuy avant la transaction (la vérification du stock
     // se fait dans l'UPDATE atomique, pas ici)
     const productMap = new Map<
