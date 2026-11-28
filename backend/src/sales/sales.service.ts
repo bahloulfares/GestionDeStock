@@ -9,6 +9,7 @@ import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 import { PdfService } from '../pdf/pdf.service';
 import type { TDocumentDefinitions } from 'pdfmake/interfaces';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
+import { Prisma } from '@prisma/client';
 
 function mapSale(sale: any) {
   return {
@@ -143,11 +144,14 @@ export class SalesService {
       });
     }
 
-    // Calculer le total
-    const total = dto.items.reduce(
-      (sum, item) => sum + item.qty * item.priceSell,
-      0,
-    );
+    // C2 : Calculer le total en Prisma.Decimal pour éviter la dérive float JS
+    // ex: 3 * 0.1 = 0.30000000000000004 en float JS
+    const total = dto.items
+      .reduce(
+        (sum, item) =>
+          sum.plus(new Prisma.Decimal(item.qty).times(new Prisma.Decimal(item.priceSell.toString()))),
+        new Prisma.Decimal(0),
+      );
 
     // Transaction: créer la vente + décrémenter les stocks
     const sale = await this.prisma.$transaction(async (tx) => {
