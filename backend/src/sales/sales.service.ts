@@ -128,9 +128,16 @@ export class SalesService {
 
   // ─── POST /api/sales ─────────────────────────────────────────────────────────
   async create(tenantId: string, userId: string, dto: CreateSaleDto) {
-    // C1 : priceSell doit être un nombre fini, >= 0.001, et max 3 décimales
-    // (DECIMAL(10,3) : 0.0004 arrondi à 0.000 ; 1.0004 arrondi ligne != total calculé)
+    // C1 : valider chaque item
     for (const item of dto.items) {
+      // qty doit être un entier >= 1
+      if (!Number.isInteger(item.qty) || item.qty < 1) {
+        throw new BadRequestException(
+          `qty invalide pour le produit ${item.productId} : doit être un entier >= 1 (reçu : ${item.qty})`,
+        );
+      }
+      // priceSell : nombre fini, >= 0.001, max 3 décimales
+      // (DECIMAL(10,3) : 0.0004 arrondi à 0.000 ; 1.0004 arrondi ligne != total calculé)
       if (!Number.isFinite(item.priceSell) || item.priceSell < 0.001) {
         throw new BadRequestException(
           `priceSell invalide pour le produit ${item.productId} : doit être un nombre fini >= 0.001 (reçu : ${item.priceSell})`,
@@ -141,6 +148,14 @@ export class SalesService {
           `priceSell invalide pour le produit ${item.productId} : maximum 3 décimales (colonne DECIMAL(10,3)) (reçu : ${item.priceSell})`,
         );
       }
+    }
+
+    // total doit tenir dans DECIMAL(10,3) : strictement < 10 000 000
+    const tentativeTotal = computeSaleTotal(dto.items);
+    if (tentativeTotal.gte(new Prisma.Decimal('10000000'))) {
+      throw new BadRequestException(
+        `Total de la vente (${tentativeTotal.toFixed(3)}) dépasse le maximum autorisé (9 999 999.999 TND)`,
+      );
     }
 
     // Lire name et priceBuy avant la transaction (la vérification du stock
@@ -168,8 +183,8 @@ export class SalesService {
       });
     }
 
-    // C2 : Calcul exact via fonction pure (évite dérive float JS)
-    const total = computeSaleTotal(dto.items);
+    // C2 : total déjà calculé ci-dessus lors de la vérification des bornes
+    const total = tentativeTotal;
 
     // Transaction: créer la vente + décrémenter les stocks
     const sale = await this.prisma.$transaction(async (tx) => {
