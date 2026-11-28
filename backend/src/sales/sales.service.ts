@@ -202,6 +202,24 @@ export class SalesService {
     let saleItems: any[];
 
     await this.prisma.$transaction(async (tx) => {
+      // Verrou de ligne sur la vente pour éviter les conditions de course avec returns.create()
+      const saleRows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        SELECT id, status FROM sales
+        WHERE id = ${id} AND tenant_id = ${tenantId}
+        FOR UPDATE
+      `;
+
+      if (saleRows.length === 0) {
+        throw new NotFoundException('Vente non trouvée');
+      }
+
+      const saleStatus = saleRows[0].status;
+      if (saleStatus !== 'COMPLETED') {
+        throw new ConflictException(
+          'Cette vente ne peut pas être annulée (déjà annulée ou statut invalide)',
+        );
+      }
+
       // B2.c : Vérifier qu'il n'y a pas de retours PENDING ou COMPLETED
       const activeReturns = await tx.saleReturn.findMany({
         where: {
@@ -232,13 +250,8 @@ export class SalesService {
       });
 
       if (result.count === 0) {
-        // Vérifier si la vente existe
-        const sale = await tx.sale.findFirst({ where: { id, tenantId } });
-        if (!sale) {
-          throw new NotFoundException('Vente non trouvée');
-        }
         throw new ConflictException(
-          'Cette vente ne peut pas être annulée (déjà annulée ou statut invalide)',
+          'Cette vente ne peut pas être annulée (transition échouée)',
         );
       }
 
