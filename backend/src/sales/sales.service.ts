@@ -110,11 +110,12 @@ export class SalesService {
 
   // ─── POST /api/sales ─────────────────────────────────────────────────────────
   async create(tenantId: string, userId: string, dto: CreateSaleDto) {
-    // C1 : priceSell doit être strictement positif pour chaque ligne
+    // C1 : priceSell doit être un nombre fini >= 0.001
+    // (DECIMAL(10,3) : 0.0004 serait arrondi à 0.000, NaN/Infinity invalides)
     for (const item of dto.items) {
-      if (item.priceSell <= 0) {
+      if (!Number.isFinite(item.priceSell) || item.priceSell < 0.001) {
         throw new BadRequestException(
-          `priceSell doit être strictement positif (reçu : ${item.priceSell})`,
+          `priceSell invalide pour le produit ${item.productId} : doit être un nombre fini >= 0.001 (reçu : ${item.priceSell})`,
         );
       }
     }

@@ -25,10 +25,10 @@ export class SaleItemDto {
   @Min(1)
   qty: number;
 
-  @ApiProperty({ example: 12.5 })
+  @ApiProperty({ example: 12.5, minimum: 0.001 })
   @Type(() => Number)
   @IsNumber()
-  @Min(0)
+  @Min(0.001)
   priceSell: number;
 }
 
