@@ -11,6 +11,24 @@ import type { TDocumentDefinitions } from 'pdfmake/interfaces';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
 import { Prisma } from '@prisma/client';
 
+/**
+ * C2 : Calcule le total d'une vente en Prisma.Decimal pour éviter la dérive float JS.
+ * Fonction pure exportée — testable unitairement sans base de données.
+ */
+export function computeSaleTotal(
+  items: Array<{ qty: number; priceSell: number }>,
+): Prisma.Decimal {
+  return items.reduce(
+    (sum, item) =>
+      sum.plus(
+        new Prisma.Decimal(item.qty).times(
+          new Prisma.Decimal(item.priceSell.toString()),
+        ),
+      ),
+    new Prisma.Decimal(0),
+  );
+}
+
 function mapSale(sale: any) {
   return {
     id: sale.id,
@@ -145,14 +163,8 @@ export class SalesService {
       });
     }
 
-    // C2 : Calculer le total en Prisma.Decimal pour éviter la dérive float JS
-    // ex: 3 * 0.1 = 0.30000000000000004 en float JS
-    const total = dto.items
-      .reduce(
-        (sum, item) =>
-          sum.plus(new Prisma.Decimal(item.qty).times(new Prisma.Decimal(item.priceSell.toString()))),
-        new Prisma.Decimal(0),
-      );
+    // C2 : Calcul exact via fonction pure (évite dérive float JS)
+    const total = computeSaleTotal(dto.items);
 
     // Transaction: créer la vente + décrémenter les stocks
     const sale = await this.prisma.$transaction(async (tx) => {
