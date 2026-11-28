@@ -128,12 +128,17 @@ export class SalesService {
 
   // ─── POST /api/sales ─────────────────────────────────────────────────────────
   async create(tenantId: string, userId: string, dto: CreateSaleDto) {
-    // C1 : priceSell doit être un nombre fini >= 0.001
-    // (DECIMAL(10,3) : 0.0004 serait arrondi à 0.000, NaN/Infinity invalides)
+    // C1 : priceSell doit être un nombre fini, >= 0.001, et max 3 décimales
+    // (DECIMAL(10,3) : 0.0004 arrondi à 0.000 ; 1.0004 arrondi ligne != total calculé)
     for (const item of dto.items) {
       if (!Number.isFinite(item.priceSell) || item.priceSell < 0.001) {
         throw new BadRequestException(
           `priceSell invalide pour le produit ${item.productId} : doit être un nombre fini >= 0.001 (reçu : ${item.priceSell})`,
+        );
+      }
+      if (new Prisma.Decimal(item.priceSell.toString()).decimalPlaces() > 3) {
+        throw new BadRequestException(
+          `priceSell invalide pour le produit ${item.productId} : maximum 3 décimales (colonne DECIMAL(10,3)) (reçu : ${item.priceSell})`,
         );
       }
     }
