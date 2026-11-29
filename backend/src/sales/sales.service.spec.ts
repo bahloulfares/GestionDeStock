@@ -57,7 +57,7 @@ describe('SalesService.create', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('leve BadRequestException si priceBuy est null', async () => {
+  it('vente acceptee si priceBuy est null : costPriceAtSale null passe explicitement (E3)', async () => {
     prisma.product.findFirst.mockResolvedValue({
       id: 'p1',
       name: 'Prod',
@@ -65,12 +65,19 @@ describe('SalesService.create', () => {
       qty: 10,
       isActive: true,
     });
+    prisma._tx.sale.create.mockResolvedValue({
+      id: 's1',
+      items: [],
+      createdByUser: {},
+    });
     await expect(
       service.create('t1', 'u1', {
         paymentMethod: 'CASH',
         items: [{ productId: 'p1', qty: 1, priceSell: 10 }],
       } as any),
-    ).rejects.toThrow(BadRequestException);
+    ).resolves.toBeDefined();
+    const callArgs = prisma._tx.sale.create.mock.calls[0][0];
+    expect(callArgs.data.items.create[0].costPriceAtSale).toBeNull();
   });
 
   it('stock insuffisant : BadRequestException si executeRaw retourne 0', async () => {
