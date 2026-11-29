@@ -74,7 +74,7 @@ model Tenant {
   phone                 String?
   plan                  SubscriptionPlan @default(TRIAL)
   status                TenantStatus     @default(TRIAL)
-  subscriptionExpiresAt DateTime         @default(now()) @map("subscription_expires_at")
+  subscriptionExpiresAt DateTime         @default(dbgenerated("(CURRENT_TIMESTAMP + '14 days'::interval)")) @map("subscription_expires_at")
   maxUsers              Int              @default(5) @map("max_users")
   isBlocked             Boolean          @default(false) @map("is_blocked")
   blockReason           String?          @map("block_reason")
