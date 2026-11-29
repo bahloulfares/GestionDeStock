@@ -29,6 +29,19 @@ export function computeSaleTotal(
   );
 }
 
+/**
+ * C2 (montant de ligne) : montant d'une ligne en Prisma.Decimal (exact, pas de dérive float JS).
+ * Fonction pure exportée — testable unitairement sans base de données.
+ */
+export function computeLineAmount(
+  qty: number,
+  priceSell: number | string | Prisma.Decimal,
+): Prisma.Decimal {
+  return new Prisma.Decimal(qty).times(
+    new Prisma.Decimal(priceSell.toString()),
+  );
+}
+
 function mapSale(sale: any) {
   return {
     id: sale.id,
@@ -384,7 +397,7 @@ export class SalesService {
                 item.product.name,
                 item.qty.toString(),
                 Number(item.priceSell).toFixed(3),
-                (item.qty * Number(item.priceSell)).toFixed(3),
+                computeLineAmount(item.qty, item.priceSell).toFixed(3),
               ]),
               [
                 {
