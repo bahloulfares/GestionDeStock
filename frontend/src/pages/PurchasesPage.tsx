@@ -65,7 +65,7 @@ export default function PurchasesPage() {
       items[i] = { ...items[i], [field]: val };
       if (field === 'productId') {
         const prod = products.find((pr: any) => pr.id === val);
-        if (prod) items[i].priceBuy = String(prod.priceBuy);
+        if (prod) items[i].priceBuy = prod.priceBuy != null ? String(prod.priceBuy) : '';
       }
       return { ...p, items };
     });
