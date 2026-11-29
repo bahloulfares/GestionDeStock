@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { computeStockValue } from '../common/stock-value';
 
 @Injectable()
 export class DashboardService {
@@ -86,9 +87,9 @@ export class DashboardService {
       (p) => p.qty <= p.minStock,
     );
 
-    const stockValue = allActiveProducts.reduce(
-      (sum, p) => sum + Number(p.priceBuy) * p.qty,
-      0,
+    // C3 : valeur du stock en Decimal ; produits sans priceBuy exclus + signalés
+    const stock = computeStockValue(
+      allActiveProducts.map((p) => ({ priceBuy: p.priceBuy, qty: p.qty })),
     );
 
     const todayRevenue = todaySales.reduce(
@@ -105,7 +106,9 @@ export class DashboardService {
       lowStockCount: lowStockProducts.length,
       todayRevenue,
       monthRevenue,
-      stockValue,
+      stockValue: stock.value.toNumber(),
+      stockValueIncomplete: stock.incomplete,
+      productsWithoutCost: stock.productsWithoutCost,
       recentSales: recentSales.map((sale) => ({
         id: sale.id,
         date: sale.date,
