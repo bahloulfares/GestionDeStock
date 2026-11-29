@@ -9,6 +9,38 @@ import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 import { PdfService } from '../pdf/pdf.service';
 import type { TDocumentDefinitions } from 'pdfmake/interfaces';
 import { CreateSaleDto, CancelSaleDto } from './dto/sale.dto';
+import { Prisma } from '@prisma/client';
+
+/**
+ * C2 : Calcule le total d'une vente en Prisma.Decimal pour éviter la dérive float JS.
+ * Fonction pure exportée — testable unitairement sans base de données.
+ */
+export function computeSaleTotal(
+  items: Array<{ qty: number; priceSell: number }>,
+): Prisma.Decimal {
+  return items.reduce(
+    (sum, item) =>
+      sum.plus(
+        new Prisma.Decimal(item.qty).times(
+          new Prisma.Decimal(item.priceSell.toString()),
+        ),
+      ),
+    new Prisma.Decimal(0),
+  );
+}
+
+/**
+ * C2 (montant de ligne) : montant d'une ligne en Prisma.Decimal (exact, pas de dérive float JS).
+ * Fonction pure exportée — testable unitairement sans base de données.
+ */
+export function computeLineAmount(
+  qty: number,
+  priceSell: number | string | Prisma.Decimal,
+): Prisma.Decimal {
+  return new Prisma.Decimal(qty).times(
+    new Prisma.Decimal(priceSell.toString()),
+  );
+}
 
 function mapSale(sale: any) {
   return {
@@ -109,6 +141,36 @@ export class SalesService {
 
   // ─── POST /api/sales ─────────────────────────────────────────────────────────
   async create(tenantId: string, userId: string, dto: CreateSaleDto) {
+    // C1 : valider chaque item
+    for (const item of dto.items) {
+      // qty doit être un entier >= 1
+      if (!Number.isInteger(item.qty) || item.qty < 1) {
+        throw new BadRequestException(
+          `qty invalide pour le produit ${item.productId} : doit être un entier >= 1 (reçu : ${item.qty})`,
+        );
+      }
+      // priceSell : nombre fini, >= 0.001, max 3 décimales
+      // (DECIMAL(10,3) : 0.0004 arrondi à 0.000 ; 1.0004 arrondi ligne != total calculé)
+      if (!Number.isFinite(item.priceSell) || item.priceSell < 0.001) {
+        throw new BadRequestException(
+          `priceSell invalide pour le produit ${item.productId} : doit être un nombre fini >= 0.001 (reçu : ${item.priceSell})`,
+        );
+      }
+      if (new Prisma.Decimal(item.priceSell.toString()).decimalPlaces() > 3) {
+        throw new BadRequestException(
+          `priceSell invalide pour le produit ${item.productId} : maximum 3 décimales (colonne DECIMAL(10,3)) (reçu : ${item.priceSell})`,
+        );
+      }
+    }
+
+    // total doit tenir dans DECIMAL(10,3) : strictement < 10 000 000
+    const tentativeTotal = computeSaleTotal(dto.items);
+    if (tentativeTotal.gte(new Prisma.Decimal('10000000'))) {
+      throw new BadRequestException(
+        `Total de la vente (${tentativeTotal.toFixed(3)}) dépasse le maximum autorisé (9 999 999.999 TND)`,
+      );
+    }
+
     // Lire name et priceBuy avant la transaction (la vérification du stock
     // se fait dans l'UPDATE atomique, pas ici)
     const productMap = new Map<
@@ -134,11 +196,8 @@ export class SalesService {
       });
     }
 
-    // Calculer le total
-    const total = dto.items.reduce(
-      (sum, item) => sum + item.qty * item.priceSell,
-      0,
-    );
+    // C2 : total déjà calculé ci-dessus lors de la vérification des bornes
+    const total = tentativeTotal;
 
     // Transaction: créer la vente + décrémenter les stocks
     const sale = await this.prisma.$transaction(async (tx) => {
@@ -338,7 +397,7 @@ export class SalesService {
                 item.product.name,
                 item.qty.toString(),
                 Number(item.priceSell).toFixed(3),
-                (item.qty * Number(item.priceSell)).toFixed(3),
+                computeLineAmount(item.qty, item.priceSell).toFixed(3),
               ]),
               [
                 {

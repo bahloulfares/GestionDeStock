@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { computeStockValue } from '../common/stock-value';
+import type { StockValueProduct } from '../common/stock-value';
 
 @Injectable()
 export class ReportsService {
@@ -95,15 +97,16 @@ export class ReportsService {
       },
     });
 
-    const totalValue = products.reduce(
-      (sum, p) => sum + Number(p.priceBuy) * p.qty,
-      0,
+    // C3 : valeur totale en Decimal ; produits sans priceBuy exclus + signalés
+    const totalStock = computeStockValue(
+      products.map((p) => ({ priceBuy: p.priceBuy, qty: p.qty })),
     );
+    const totalValue = totalStock.value.toNumber();
 
     // Regrouper par catégorie
     const categoryMap = new Map<
       string,
-      { categoryName: string; value: number; productCount: number }
+      { categoryName: string; products: StockValueProduct[]; productCount: number }
     >();
 
     for (const p of products) {
@@ -112,14 +115,27 @@ export class ReportsService {
       if (!categoryMap.has(key)) {
         categoryMap.set(key, {
           categoryName: catName,
-          value: 0,
+          products: [],
           productCount: 0,
         });
       }
       const entry = categoryMap.get(key)!;
-      entry.value += Number(p.priceBuy) * p.qty;
+      entry.products.push({ priceBuy: p.priceBuy, qty: p.qty });
       entry.productCount += 1;
     }
+
+    // C3 : valeur par catégorie en Decimal ; productsWithoutCost par catégorie
+    const byCategory = Array.from(categoryMap.values())
+      .map((entry) => {
+        const stock = computeStockValue(entry.products);
+        return {
+          categoryName: entry.categoryName,
+          value: stock.value.toNumber(),
+          productCount: entry.productCount,
+          productsWithoutCost: stock.productsWithoutCost,
+        };
+      })
+      .sort((a, b) => b.value - a.value);
 
     // Produits sans mouvement depuis 30j
     const thirtyDaysAgo = new Date();
@@ -145,9 +161,9 @@ export class ReportsService {
 
     return {
       totalValue,
-      byCategory: Array.from(categoryMap.values()).sort(
-        (a, b) => b.value - a.value,
-      ),
+      stockValueIncomplete: totalStock.incomplete,
+      productsWithoutCost: totalStock.productsWithoutCost,
+      byCategory,
       inactiveProducts: inactiveProducts.map((p) => ({
         id: p.id,
         name: p.name,
