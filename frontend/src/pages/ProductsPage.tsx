@@ -62,7 +62,7 @@ export default function ProductsPage() {
   const openEdit = (product: any) => {
     setForm({
       name: product.name, reference: product.reference || '', categoryId: product.categoryId || '',
-      priceBuy: String(product.priceBuy), priceSell: String(product.priceSell),
+      priceBuy: product.priceBuy != null ? String(product.priceBuy) : '', priceSell: String(product.priceSell),
       qty: String(product.qty), minStock: String(product.minStock),
     });
     setError('');
@@ -75,7 +75,7 @@ export default function ProductsPage() {
     const payload = {
       name: form.name, reference: form.reference || undefined,
       categoryId: form.categoryId || undefined,
-      priceBuy: Number(form.priceBuy), priceSell: Number(form.priceSell),
+      priceBuy: form.priceBuy.trim() === '' ? null : Number(form.priceBuy), priceSell: Number(form.priceSell),
       qty: Number(form.qty), minStock: Number(form.minStock),
     };
     if (dialog.mode === 'create') createMutation.mutate(payload);
@@ -160,7 +160,7 @@ export default function ProductsPage() {
                     </TableCell>
                     <TableCell><Typography variant="caption" sx={{ fontFamily: 'monospace', bgcolor: 'grey.100', px: 1, py: 0.25, borderRadius: 1 }}>{p.reference || '—'}</Typography></TableCell>
                     <TableCell><Chip label={p.categoryName || '—'} size="small" variant="outlined" /></TableCell>
-                    <TableCell align="right"><Typography variant="body2">{Number(p.priceBuy).toFixed(3)}</Typography></TableCell>
+                    <TableCell align="right"><Typography variant="body2">{p.priceBuy != null ? Number(p.priceBuy).toFixed(3) : '—'}</Typography></TableCell>
                     <TableCell align="right"><Typography variant="body2" sx={{ fontWeight: 600 }}>{Number(p.priceSell).toFixed(3)}</Typography></TableCell>
                     <TableCell align="center">
                       <Chip
@@ -205,7 +205,7 @@ export default function ProductsPage() {
               </Select>
             </FormControl>
             <Stack direction="row" spacing={2}>
-              <TextField label="Prix achat (TND) *" type="number" value={form.priceBuy} onChange={e => setForm(p => ({ ...p, priceBuy: e.target.value }))} fullWidth slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
+              <TextField label="Prix achat (TND)" type="number" value={form.priceBuy} onChange={e => setForm(p => ({ ...p, priceBuy: e.target.value }))} fullWidth slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
               <TextField label="Prix vente (TND) *" type="number" value={form.priceSell} onChange={e => setForm(p => ({ ...p, priceSell: e.target.value }))} fullWidth slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
             </Stack>
             <Stack direction="row" spacing={2}>

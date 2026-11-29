@@ -10,12 +10,10 @@ import { ReportsService } from '../src/reports/reports.service';
  *   sum + Number(priceBuy) * qty  (Number(null)=0) + champs ajoutés en dur false/0
  * fait échouer ce test sur l'assertion, en restant compilable.
  *
- * Note : la base réelle a `price_buy NOT NULL` alors que le schéma Prisma déclare
- * `priceBuy Decimal?` (dérive schéma = Bloc E, hors périmètre, NON corrigée).
+ * Note : `price_buy` est nullable en base et `priceBuy Decimal?` au schéma
+ * (migration 20261129100000_make_product_price_buy_nullable).
  * Le produit sans priceBuy est inséré via helper.prisma.product.create en OMETTANT
- * priceBuy (Prisma insère NULL). Pour que ça passe sur une base fraîche recréée
- * depuis les migrations (CI), on relâche la contrainte UNIQUEMENT dans ce test,
- * dans la base de test jetable. Aucune migration, aucun changement de schéma.
+ * priceBuy (Prisma insère NULL). Passe sur base fraîche recréée depuis les migrations.
  */
 describe('C3 - valeur du stock avec produit sans priceBuy', () => {
   let helper: IntegrationTestHelper;
@@ -29,12 +27,6 @@ describe('C3 - valeur du stock avec produit sans priceBuy', () => {
     await helper.initializeServices();
     dashboard = new DashboardService(helper.prisma as any);
     reports = new ReportsService(helper.prisma as any);
-
-    // TODO(E) : à supprimer quand la migration du bloc E sera faite
-    // (price_buy NOT NULL en base vs priceBuy Decimal? schéma ; base de test jetable)
-    await helper.prisma.$executeRawUnsafe(
-      'ALTER TABLE products ALTER COLUMN price_buy DROP NOT NULL',
-    );
   });
 
   beforeEach(async () => {

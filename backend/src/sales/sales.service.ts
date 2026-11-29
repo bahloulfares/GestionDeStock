@@ -175,7 +175,7 @@ export class SalesService {
     // se fait dans l'UPDATE atomique, pas ici)
     const productMap = new Map<
       string,
-      { name: string; priceBuy: import('@prisma/client').Prisma.Decimal }
+      { name: string; priceBuy: Prisma.Decimal | null }
     >();
     for (const item of dto.items) {
       const product = await this.prisma.product.findFirst({
@@ -184,11 +184,6 @@ export class SalesService {
       });
       if (!product) {
         throw new NotFoundException(`Produit ${item.productId} non trouvé`);
-      }
-      if (product.priceBuy === null) {
-        throw new BadRequestException(
-          `Le coût d'achat du produit "${product.name}" est manquant`,
-        );
       }
       productMap.set(item.productId, {
         name: product.name,
@@ -214,7 +209,9 @@ export class SalesService {
               productId: item.productId,
               qty: item.qty,
               priceSell: item.priceSell,
-              costPriceAtSale: productMap.get(item.productId)!.priceBuy,
+              // costPriceAtSale: null passe EXPLICITEMENT (jamais undefined -> defaut base);
+              // un produit sans priceBuy ne bloque pas la vente (E3).
+              costPriceAtSale: productMap.get(item.productId)!.priceBuy ?? null,
             })),
           },
         },

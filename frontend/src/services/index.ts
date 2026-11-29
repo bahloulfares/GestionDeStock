@@ -29,6 +29,8 @@ export const superAdminService = {
     api.post(`/super-admin/tenants/${id}/subscription`, data).then(r => r.data),
   toggleBlock: (id: string, data: { isBlocked: boolean; blockReason?: string }) =>
     api.patch(`/super-admin/tenants/${id}/toggle-block`, data).then(r => r.data),
+  resetUserPassword: (tenantId: string, userId: string, newPassword: string) =>
+    api.patch(`/super-admin/tenants/${tenantId}/users/${userId}/reset-password`, { newPassword }).then(r => r.data),
 };
 
 // â”€â”€â”€ Mon Abonnement (Espace Boutique) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
