@@ -9,6 +9,7 @@ import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 import { PdfService } from '../pdf/pdf.service';
 import type { TDocumentDefinitions } from 'pdfmake/interfaces';
 import { CreatePurchaseOrderDto } from './dto/purchase.dto';
+import { Prisma } from '@prisma/client';
 
 function mapOrder(order: any) {
   const total = order.items
@@ -201,6 +202,24 @@ export class PurchasesService {
           where: { id: item.productId },
           data: { qty: { increment: item.qty } },
         });
+      }
+
+      // E6.2 : renseigne le coût du produit UNIQUEMENT s'il est NULL et si le prix de la ligne est strictement positif.
+      // - prix lu en base (purchase_items.price_buy, NOT NULL), JAMAIS une valeur venant du client.
+      // - itère les lignes dans l'ordre de leur création (PurchaseItem n'a pas de colonne createdAt ; les lignes
+      //   sont insérées dans `items.create` dans l'ordre ; séquentiel `for...of`, jamais `Promise.all`).
+      // - `UPDATE ... WHERE price_buy IS NULL` atomique par ligne : si le même produit apparaît sur deux lignes,
+      //   seule la première renseigne ; ne jamais écraser un coût déjà renseigné ; ne jamais remettre le coût à NULL.
+      // - dans la MÊME transaction : si la validation échoue, rien n'est écrit (le coût reste NULL).
+      // - `cancel()` ne remet jamais le coût à NULL (limite acceptée : un achat annulé laisse le coût renseigné).
+      for (const item of orderItems) {
+        const linePrice = new Prisma.Decimal(item.priceBuy.toString());
+        if (!linePrice.gt(0)) continue; // prix de ligne 0 (ou inférieur) : inchangé
+        await tx.$executeRaw`
+          UPDATE products
+          SET price_buy = ${linePrice}
+          WHERE id = ${item.productId} AND tenant_id = ${tenantId} AND price_buy IS NULL
+        `;
       }
     });
 

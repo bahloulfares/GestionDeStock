@@ -72,6 +72,15 @@ export default function PurchasesPage() {
   };
 
   const handleCreate = () => {
+    setError('');
+    // E6.1b : prix de ligne d'achat VIDE refusé (plus de Number('') = 0 silencieux) ; un 0 saisi explicitement reste permis.
+    for (const i of form.items) {
+      const raw = i.priceBuy.trim();
+      if (raw === '') { setError("Prix d'achat de la ligne : valeur requise (0 autorisé, champ vide refusé)."); return; }
+      const n = Number(raw);
+      if (!Number.isFinite(n)) { setError("Prix d'achat de la ligne : nombre attendu."); return; }
+      if (n < 0) { setError("Prix d'achat de la ligne : valeur négative refusée."); return; }
+    }
     const payload = {
       supplierId: form.supplierId,
       invoiceNumber: form.invoiceNumber || undefined,
