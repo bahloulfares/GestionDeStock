@@ -92,10 +92,19 @@ export default function ProductsPage() {
       if (decimals > 3) { setError("Prix d'achat : 3 décimales maximum."); return; }
       priceBuy = num;
     }
+    // J1.2 : prix de vente requis, vide refusé, mêmes limites que le backend (>=0.001, <=3 décimales, <10 000 000)
+    const rawSell = form.priceSell.trim();
+    if (rawSell === '') { setError('Prix de vente requis : saisissez un nombre >= 0.001.'); return; }
+    const priceSell = Number(rawSell);
+    if (!Number.isFinite(priceSell)) { setError('Prix de vente invalide : nombre attendu.'); return; }
+    if (priceSell < 0.001) { setError('Prix de vente invalide : minimum 0.001 (ni 0 ni négatif).'); return; }
+    if (priceSell >= 10000000) { setError('Prix de vente invalide : maximum 9 999 999.999.'); return; }
+    const sellDecimals = rawSell.includes('.') ? rawSell.split('.')[1].length : 0;
+    if (sellDecimals > 3) { setError('Prix de vente : 3 décimales maximum.'); return; }
     const payload = {
       name: form.name, reference: form.reference || undefined,
       categoryId: form.categoryId || undefined,
-      priceBuy, priceSell: Number(form.priceSell),
+      priceBuy, priceSell,
       qty: Number(form.qty), minStock: Number(form.minStock),
     };
     if (dialog.mode === 'create') createMutation.mutate(payload);
