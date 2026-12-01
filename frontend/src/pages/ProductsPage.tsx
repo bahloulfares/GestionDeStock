@@ -4,6 +4,7 @@ import {
   TableCell, TableContainer, TableHead, TableRow, Chip, IconButton, Dialog,
   DialogTitle, DialogContent, DialogActions, InputAdornment, Tooltip, Alert,
   CircularProgress, Pagination, Stack, MenuItem, FormControl, InputLabel, Select,
+  Checkbox, FormControlLabel,
 } from '@mui/material';
 import {
   Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon,
@@ -21,7 +22,7 @@ export default function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [lowStockFilter, setLowStockFilter] = useState('');
   const [dialog, setDialog] = useState<{ open: boolean; mode: 'create' | 'edit'; product?: any }>({ open: false, mode: 'create' });
-  const [form, setForm] = useState({ name: '', reference: '', categoryId: '', priceBuy: '', priceSell: '', qty: '', minStock: '5' });
+  const [form, setForm] = useState({ name: '', reference: '', categoryId: '', priceBuy: '', priceSell: '', qty: '', minStock: '5', priceBuyUnknown: false });
   const [error, setError] = useState('');
 
   const { data, isLoading } = useQuery({
@@ -54,7 +55,7 @@ export default function ProductsPage() {
   });
 
   const openCreate = () => {
-    setForm({ name: '', reference: '', categoryId: '', priceBuy: '', priceSell: '', qty: '', minStock: '5' });
+    setForm({ name: '', reference: '', categoryId: '', priceBuy: '', priceSell: '', qty: '', minStock: '5', priceBuyUnknown: false });
     setError('');
     setDialog({ open: true, mode: 'create' });
   };
@@ -64,6 +65,7 @@ export default function ProductsPage() {
       name: product.name, reference: product.reference || '', categoryId: product.categoryId || '',
       priceBuy: product.priceBuy != null ? String(product.priceBuy) : '', priceSell: String(product.priceSell),
       qty: String(product.qty), minStock: String(product.minStock),
+      priceBuyUnknown: product.priceBuy == null,
     });
     setError('');
     setDialog({ open: true, mode: 'edit', product });
@@ -72,10 +74,28 @@ export default function ProductsPage() {
   const closeDialog = () => setDialog({ open: false, mode: 'create' });
 
   const handleSubmit = () => {
+    setError('');
+    // E6.1 : prix d'achat demandé par défaut ; case "Je ne connais pas le prix d'achat" -> priceBuy: null
+    let priceBuy: number | null;
+    if (form.priceBuyUnknown) {
+      priceBuy = null;
+    } else {
+      const raw = form.priceBuy.trim();
+      if (raw === '') {
+        setError("Prix d'achat requis : saisissez une valeur >= 0 ou cochez « Je ne connais pas le prix d'achat ».");
+        return;
+      }
+      const num = Number(raw);
+      if (!Number.isFinite(num)) { setError("Prix d'achat invalide : nombre attendu."); return; }
+      if (num < 0) { setError("Prix d'achat invalide : valeur négative refusée."); return; }
+      const decimals = raw.includes('.') ? raw.split('.')[1].length : 0;
+      if (decimals > 3) { setError("Prix d'achat : 3 décimales maximum."); return; }
+      priceBuy = num;
+    }
     const payload = {
       name: form.name, reference: form.reference || undefined,
       categoryId: form.categoryId || undefined,
-      priceBuy: form.priceBuy.trim() === '' ? null : Number(form.priceBuy), priceSell: Number(form.priceSell),
+      priceBuy, priceSell: Number(form.priceSell),
       qty: Number(form.qty), minStock: Number(form.minStock),
     };
     if (dialog.mode === 'create') createMutation.mutate(payload);
@@ -205,9 +225,18 @@ export default function ProductsPage() {
               </Select>
             </FormControl>
             <Stack direction="row" spacing={2}>
-              <TextField label="Prix achat (TND)" type="number" value={form.priceBuy} onChange={e => setForm(p => ({ ...p, priceBuy: e.target.value }))} fullWidth slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
+              <TextField label="Prix achat (TND) *" type="number" value={form.priceBuy} onChange={e => setForm(p => ({ ...p, priceBuy: e.target.value }))} fullWidth required={!form.priceBuyUnknown} disabled={form.priceBuyUnknown} slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
               <TextField label="Prix vente (TND) *" type="number" value={form.priceSell} onChange={e => setForm(p => ({ ...p, priceSell: e.target.value }))} fullWidth slotProps={{ htmlInput: { step: '0.001', min: 0 } }} />
             </Stack>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={form.priceBuyUnknown}
+                  onChange={e => setForm(p => ({ ...p, priceBuyUnknown: e.target.checked, priceBuy: e.target.checked ? '' : p.priceBuy }))}
+                />
+              }
+              label="Je ne connais pas le prix d'achat"
+            />
             <Stack direction="row" spacing={2}>
               <TextField label="Quantité *" type="number" value={form.qty} onChange={e => setForm(p => ({ ...p, qty: e.target.value }))} fullWidth slotProps={{ htmlInput: { min: 0 } }} />
               <TextField label="Stock minimum" type="number" value={form.minStock} onChange={e => setForm(p => ({ ...p, minStock: e.target.value }))} fullWidth slotProps={{ htmlInput: { min: 0 } }} />
