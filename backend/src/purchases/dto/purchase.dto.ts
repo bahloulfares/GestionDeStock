@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsInt,
   Min,
+  Max,
   ArrayMinSize,
   IsDateString,
 } from 'class-validator';
@@ -21,12 +22,14 @@ export class PurchaseItemDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1000000)
   qty: number;
 
   @ApiProperty({ example: 5.5 })
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
+  @Max(9999999.999)
   priceBuy: number;
 }
 

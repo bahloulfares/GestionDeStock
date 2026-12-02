@@ -50,6 +50,7 @@ export const productsService = {
   create: (data: any) => api.post('/products', data).then(r => r.data),
   update: (id: string, data: any) => api.put(`/products/${id}`, data).then(r => r.data),
   remove: (id: string) => api.delete(`/products/${id}`).then(r => r.data),
+  getCostHistory: (id: string, params?: Record<string, any>) => api.get(`/products/${id}/cost-history`, { params }).then(r => r.data),
 };
 
 // â”€â”€â”€ Categories â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

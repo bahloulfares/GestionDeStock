@@ -8,11 +8,72 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon,
-  Search as SearchIcon, Warning as WarningIcon,
+  Search as SearchIcon, Warning as WarningIcon, History as HistoryIcon,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { productsService, categoriesService } from '../services';
 import { authStore } from '../store/auth.store';
+
+const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '');
+
+// E7.4 : dernier prix d'achat + date du dernier changement (donnee historique, ADMIN).
+function LastCostCell({ product, isAdmin }: { product: any; isAdmin: boolean }) {
+  const { data } = useQuery({
+    queryKey: ['cost-history', product.id],
+    queryFn: () => productsService.getCostHistory(product.id, { page: 1, limit: 1 }),
+    enabled: isAdmin,
+  });
+  const last = data?.data?.[0];
+  return (
+    <Box sx={{ textAlign: 'right' }}>
+      <Typography variant="body2">{product.priceBuy != null ? Number(product.priceBuy).toFixed(3) : '—'}</Typography>
+      {isAdmin && last && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{fmtDate(last.createdAt)}</Typography>
+      )}
+    </Box>
+  );
+}
+
+// E7.4 : dialogue historique du prix d'achat (ADMIN).
+function CostHistoryDialog({ product, onClose }: { product: any | null; onClose: () => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['cost-history-list', product?.id],
+    queryFn: () => productsService.getCostHistory(product!.id, { page: 1, limit: 50 }),
+    enabled: !!product,
+  });
+  const rows = data?.data ?? [];
+  return (
+    <Dialog open={!!product} onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Historique du prix d'achat{product ? ` — ${product.name}` : ''}</DialogTitle>
+      <DialogContent>
+        {isLoading ? <CircularProgress size={24} /> : rows.length === 0 ? (
+          <Typography color="text.secondary">Aucun historique.</Typography>
+        ) : (
+          <Table size="small">
+            <TableHead><TableRow>
+              <TableCell>Date</TableCell><TableCell>Ancien</TableCell><TableCell>Nouveau</TableCell>
+              <TableCell>Source</TableCell><TableCell>Qté reçue</TableCell><TableCell>Stock avant</TableCell><TableCell>Utilisateur</TableCell>
+            </TableRow></TableHead>
+            <TableBody>
+              {rows.map((h: any) => (
+                <TableRow key={h.id}>
+                  <TableCell>{fmtDate(h.createdAt)}</TableCell>
+                  <TableCell>{h.oldCost != null ? Number(h.oldCost).toFixed(3) : '—'}</TableCell>
+                  <TableCell>{h.newCost != null ? Number(h.newCost).toFixed(3) : '—'}</TableCell>
+                  <TableCell>{h.source}</TableCell>
+                  <TableCell>{h.lineQty ?? '—'}</TableCell>
+                  <TableCell>{h.stockBefore ?? '—'}</TableCell>
+                  <TableCell>{h.userId}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Fermer</Button></DialogActions>
+    </Dialog>
+  );
+}
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -24,6 +85,7 @@ export default function ProductsPage() {
   const [dialog, setDialog] = useState<{ open: boolean; mode: 'create' | 'edit'; product?: any }>({ open: false, mode: 'create' });
   const [form, setForm] = useState({ name: '', reference: '', categoryId: '', priceBuy: '', priceSell: '', qty: '', minStock: '5', priceBuyUnknown: false });
   const [error, setError] = useState('');
+  const [historyProduct, setHistoryProduct] = useState<any | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['products', page, search, categoryFilter, lowStockFilter],
@@ -165,7 +227,7 @@ export default function ProductsPage() {
                 <TableCell>Produit</TableCell>
                 <TableCell>Référence</TableCell>
                 <TableCell>Catégorie</TableCell>
-                <TableCell align="right">Prix achat</TableCell>
+                <TableCell align="right">Dernier prix d'achat</TableCell>
                 <TableCell align="right">Prix vente</TableCell>
                 <TableCell align="center">Stock</TableCell>
                 <TableCell align="center">Min.</TableCell>
@@ -189,7 +251,7 @@ export default function ProductsPage() {
                     </TableCell>
                     <TableCell><Typography variant="caption" sx={{ fontFamily: 'monospace', bgcolor: 'grey.100', px: 1, py: 0.25, borderRadius: 1 }}>{p.reference || '—'}</Typography></TableCell>
                     <TableCell><Chip label={p.categoryName || '—'} size="small" variant="outlined" /></TableCell>
-                    <TableCell align="right"><Typography variant="body2">{p.priceBuy != null ? Number(p.priceBuy).toFixed(3) : '—'}</Typography></TableCell>
+                    <TableCell align="right"><LastCostCell product={p} isAdmin={isAdmin} /></TableCell>
                     <TableCell align="right"><Typography variant="body2" sx={{ fontWeight: 600 }}>{Number(p.priceSell).toFixed(3)}</Typography></TableCell>
                     <TableCell align="center">
                       <Chip
@@ -202,6 +264,7 @@ export default function ProductsPage() {
                     {isAdmin && (
                       <TableCell align="center">
                         <IconButton size="small" onClick={() => openEdit(p)} sx={{ mr: 0.5 }}><EditIcon fontSize="small" /></IconButton>
+                        <IconButton size="small" onClick={() => setHistoryProduct(p)} sx={{ mr: 0.5 }} title="Historique du prix d'achat"><HistoryIcon fontSize="small" /></IconButton>
                         <IconButton size="small" color="error" onClick={() => deleteMutation.mutate(p.id)}><DeleteIcon fontSize="small" /></IconButton>
                       </TableCell>
                     )}
@@ -217,6 +280,9 @@ export default function ProductsPage() {
           </Box>
         )}
       </Card>
+
+      {/* E7.4 : historique du prix d'achat (ADMIN) */}
+      <CostHistoryDialog product={historyProduct} onClose={() => setHistoryProduct(null)} />
 
       {/* Dialog */}
       <Dialog open={dialog.open} onClose={closeDialog} maxWidth="sm" fullWidth>
@@ -262,3 +328,4 @@ export default function ProductsPage() {
     </Box>
   );
 }
+
