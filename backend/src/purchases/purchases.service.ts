@@ -196,31 +196,59 @@ export class PurchasesService {
       if (!order) throw new NotFoundException('Bon de commande introuvable après transition');
       orderItems = order.items;
 
-      // Apply stock updates only after atomic status transition succeeded
-      for (const item of orderItems) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { qty: { increment: item.qty } },
-        });
+      // E7.2 : UNE seule boucle par ligne, ordre creation, dans la transaction existante.
+      // - transition atomique DRAFT->VALIDATED ci-dessus, INCHANGEE, premiere operation.
+      // - verrouille d'abord TOUS les produits concernes, ordre CROISSANT des id, SELECT ... FOR UPDATE.
+      // - par ligne : lit stock + cout actuels, augmente le stock, change le cout si prix ligne > 0,
+      //   ecrit UNE ligne d'historique PAR CHANGEMENT, stock_before lu juste avant CET increment.
+      // - prix lu en base (purchase_items.price_buy NOT NULL), JAMAIS une valeur client.
+      // - meme produit multi-lignes : ordre creation, DERNIERE GAGNE ; prix ligne 0 : rien ; remplace regle E6 seulement si NULL.
+      // - cancel() ne remet jamais le cout a NULL. produits existants sans historique retroactif.
+      const productIds = [...new Set(orderItems.map((i: any) => i.productId))].sort() as string[];
+      for (const pid of productIds) {
+        await tx.$queryRawUnsafe(`SELECT id FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, pid, tenantId);
       }
 
-      // E6.2 : renseigne le coût du produit UNIQUEMENT s'il est NULL et si le prix de la ligne est strictement positif.
-      // - prix lu en base (purchase_items.price_buy, NOT NULL), JAMAIS une valeur venant du client.
-      // - itère les lignes dans l'ordre de leur création (PurchaseItem n'a pas de colonne createdAt ; les lignes
-      //   sont insérées dans `items.create` dans l'ordre ; séquentiel `for...of`, jamais `Promise.all`).
-      // - `UPDATE ... WHERE price_buy IS NULL` atomique par ligne : si le même produit apparaît sur deux lignes,
-      //   seule la première renseigne ; ne jamais écraser un coût déjà renseigné ; ne jamais remettre le coût à NULL.
-      // - dans la MÊME transaction : si la validation échoue, rien n'est écrit (le coût reste NULL).
-      // - `cancel()` ne remet jamais le coût à NULL (limite acceptée : un achat annulé laisse le coût renseigné).
       for (const item of orderItems) {
         const linePrice = new Prisma.Decimal(item.priceBuy.toString());
-        if (!linePrice.gt(0)) continue; // prix de ligne 0 (ou inférieur) : inchangé
-        await tx.$executeRaw`
-          UPDATE products
-          SET price_buy = ${linePrice}
-          WHERE id = ${item.productId} AND tenant_id = ${tenantId} AND price_buy IS NULL
-        `;
+        const lineQty = item.qty as number;
+
+        const rows = await tx.$queryRawUnsafe<Array<{ qty: number; price_buy: string | null }>>(
+          `SELECT qty, price_buy FROM products WHERE id = $1 AND tenant_id = $2`,
+          item.productId,
+          tenantId,
+        );
+        const current = rows[0];
+        const stockBefore = current?.qty ?? 0;
+        const currentPriceBuy =
+          current && current.price_buy !== null && current.price_buy !== undefined
+            ? new Prisma.Decimal(current.price_buy.toString())
+            : null;
+
+        await tx.$executeRaw`UPDATE products SET qty = qty + ${lineQty} WHERE id = ${item.productId} AND tenant_id = ${tenantId}`;
+
+        if (linePrice.gt(0)) {
+          const costChanged = currentPriceBuy === null || !currentPriceBuy.eq(linePrice);
+          if (costChanged) {
+            await tx.$executeRaw`UPDATE products SET price_buy = ${linePrice} WHERE id = ${item.productId} AND tenant_id = ${tenantId}`;
+            await tx.productCostHistory.create({
+              data: {
+                tenantId,
+                productId: item.productId,
+                oldCost: currentPriceBuy,
+                newCost: linePrice,
+                source: 'PURCHASE_VALIDATE',
+                purchaseId: order.id,
+                purchaseItemId: item.id,
+                lineQty,
+                stockBefore,
+                userId,
+              },
+            });
+          }
+        }
       }
+
     });
 
     await this.activityLogs.log(
@@ -379,3 +407,4 @@ export class PurchasesService {
     return await this.pdfService.generateBuffer(docDefinition);
   }
 }
+
