@@ -1,6 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
+import { Prisma } from '@prisma/client';
+
+function priceBuyEqual(a: Prisma.Decimal | null, b: Prisma.Decimal | null): boolean {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return a.eq(b);
+}
 
 const productInclude = {
   category: {
@@ -101,43 +108,98 @@ export class ProductsService {
   }
 
   // ─── POST /api/products ──────────────────────────────────────────────────────
-  async create(tenantId: string, dto: CreateProductDto) {
-    const product = await this.prisma.product.create({
-      data: {
-        tenantId,
-        name: dto.name,
-        reference: dto.reference ?? null,
-        categoryId: dto.categoryId ?? null,
-        priceBuy: dto.priceBuy ?? null,
-        priceSell: dto.priceSell,
-        qty: dto.qty ?? 0,
-        minStock: dto.minStock ?? 5,
-        isActive: true,
-      },
-      include: productInclude,
+  // E7.3 : transaction + SELECT ... FOR UPDATE ; historique si priceBuy renseigné ; utilisateur authentifié.
+  async create(tenantId: string, dto: CreateProductDto, userId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          tenantId,
+          name: dto.name,
+          reference: dto.reference ?? null,
+          categoryId: dto.categoryId ?? null,
+          priceBuy: dto.priceBuy ?? null,
+          priceSell: dto.priceSell,
+          qty: dto.qty ?? 0,
+          minStock: dto.minStock ?? 5,
+          isActive: true,
+        },
+        include: productInclude,
+      });
+
+      // verrouille le produit avant de lire l'ancien coût (ici : nouveau produit, oldCost=null)
+      await tx.$queryRawUnsafe(`SELECT id FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, product.id, tenantId);
+
+      const newCost = dto.priceBuy ?? null;
+      if (newCost !== null && userId) {
+        await tx.productCostHistory.create({
+          data: {
+            tenantId,
+            productId: product.id,
+            oldCost: null,
+            newCost: new Prisma.Decimal(newCost.toString()),
+            source: 'CREATE',
+            userId,
+          },
+        });
+      }
+
+      return mapProduct(product);
     });
-    return mapProduct(product);
   }
 
   // ─── PUT /api/products/:id ───────────────────────────────────────────────────
-  async update(tenantId: string, id: string, dto: UpdateProductDto) {
-    await this.ensureOwnership(tenantId, id);
+  // E7.3 : transaction + SELECT ... FOR UPDATE sur le produit avant de lire l'ancien coût ;
+  // historique seulement si priceBuy change réellement (autre valeur OU null) ; utilisateur authentifié.
+  async update(tenantId: string, id: string, dto: UpdateProductDto, userId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // ownership + verrou + ancien coût
+      const locked = await tx.$queryRawUnsafe<Array<{ price_buy: string | null }>>(
+        `SELECT price_buy FROM products WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+        id,
+        tenantId,
+      );
+      if (!locked || locked.length === 0) {
+        throw new NotFoundException('Produit non trouvé');
+      }
+      const oldCost =
+        locked[0].price_buy !== null && locked[0].price_buy !== undefined
+          ? new Prisma.Decimal(locked[0].price_buy.toString())
+          : null;
 
-    const product = await this.prisma.product.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.reference !== undefined && { reference: dto.reference }),
-        ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
-        ...(dto.priceBuy !== undefined && { priceBuy: dto.priceBuy }),
-        ...(dto.priceSell !== undefined && { priceSell: dto.priceSell }),
-        ...(dto.qty !== undefined && { qty: dto.qty }),
-        ...(dto.minStock !== undefined && { minStock: dto.minStock }),
-        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      },
-      include: productInclude,
+      const product = await tx.product.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.reference !== undefined && { reference: dto.reference }),
+          ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
+          ...(dto.priceBuy !== undefined && { priceBuy: dto.priceBuy }),
+          ...(dto.priceSell !== undefined && { priceSell: dto.priceSell }),
+          ...(dto.qty !== undefined && { qty: dto.qty }),
+          ...(dto.minStock !== undefined && { minStock: dto.minStock }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        },
+        include: productInclude,
+      });
+
+      if (dto.priceBuy !== undefined) {
+        const newCost = dto.priceBuy ?? null;
+        const newCostDec = newCost !== null ? new Prisma.Decimal(newCost.toString()) : null;
+        if (!priceBuyEqual(oldCost, newCostDec) && userId) {
+          await tx.productCostHistory.create({
+            data: {
+              tenantId,
+              productId: id,
+              oldCost,
+              newCost: newCostDec,
+              source: 'MANUAL_EDIT',
+              userId,
+            },
+          });
+        }
+      }
+
+      return mapProduct(product);
     });
-    return mapProduct(product);
   }
 
   // ─── DELETE /api/products/:id (soft delete) ──────────────────────────────────

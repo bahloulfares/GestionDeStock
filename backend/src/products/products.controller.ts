@@ -66,7 +66,7 @@ export class ProductsController {
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Créer un produit (ADMIN)' })
   create(@CurrentUser() user: CurrentUserData, @Body() dto: CreateProductDto) {
-    return this.productsService.create(user.tenantId, dto);
+    return this.productsService.create(user.tenantId, dto, user.sub);
   }
 
   @Put(':id')
@@ -77,7 +77,7 @@ export class ProductsController {
     @Param('id') id: string,
     @Body() dto: UpdateProductDto,
   ) {
-    return this.productsService.update(user.tenantId, id, dto);
+    return this.productsService.update(user.tenantId, id, dto, user.sub);
   }
 
   @Delete(':id')
