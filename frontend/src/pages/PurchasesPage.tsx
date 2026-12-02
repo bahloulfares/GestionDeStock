@@ -135,7 +135,7 @@ export default function PurchasesPage() {
               ) : data?.data?.map((o: any) => (
                 <TableRow key={o.id}>
                   <TableCell><Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{o.invoiceNumber || '—'}</Typography></TableCell>
-                  <TableCell><Typography variant="body2" sx={{ fontWeight: 500 }}>{o.supplier?.name || '—'}</Typography></TableCell>
+                  <TableCell><Typography variant="body2" sx={{ fontWeight: 500 }}>{o.supplierName || '—'}</Typography></TableCell>
                   <TableCell><Typography variant="caption">{dayjs(o.date || o.createdAt).format('DD/MM/YYYY')}</Typography></TableCell>
                   <TableCell align="right"><Typography variant="body2" sx={{ fontWeight: 600 }}>{Number(o.total || 0).toFixed(3)} TND</Typography></TableCell>
                   <TableCell><Chip label={STATUS_LABELS[o.status]} size="small" color={STATUS_COLORS[o.status]} /></TableCell>
@@ -210,7 +210,7 @@ export default function PurchasesPage() {
           {viewDialog.order && (
             <Box>
               <Stack direction="row" spacing={3} sx={{ mb: 2 }}>
-                <Box><Typography variant="caption" color="text.secondary">Fournisseur</Typography><Typography sx={{ fontWeight: 600 }}>{viewDialog.order.supplier?.name}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Fournisseur</Typography><Typography sx={{ fontWeight: 600 }}>{viewDialog.order.supplierName}</Typography></Box>
                 <Box><Typography variant="caption" color="text.secondary">Statut</Typography><div><Chip label={STATUS_LABELS[viewDialog.order.status]} size="small" color={STATUS_COLORS[viewDialog.order.status]} /></div></Box>
                 <Box><Typography variant="caption" color="text.secondary">Date</Typography><Typography>{dayjs(viewDialog.order.date || viewDialog.order.createdAt).format('DD/MM/YYYY')}</Typography></Box>
               </Stack>
@@ -219,7 +219,7 @@ export default function PurchasesPage() {
                 <TableBody>
                   {viewDialog.order.items?.map((item: any) => (
                     <TableRow key={item.id}>
-                      <TableCell>{item.product?.name}</TableCell>
+                      <TableCell>{item.productName}</TableCell>
                       <TableCell align="center">{item.qty}</TableCell>
                       <TableCell align="right">{Number(item.priceBuy).toFixed(3)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>{(item.qty * Number(item.priceBuy)).toFixed(3)}</TableCell>
