@@ -91,6 +91,7 @@ model Tenant {
   activityLogs      ActivityLog[]
   inventorySessions InventorySession[]
   payments          TenantPayment[]
+  productCostHistory ProductCostHistory[]
 
   @@map("tenants")
 }
@@ -140,6 +141,7 @@ model User {
   saleReturns  SaleReturn[]
   activityLogs ActivityLog[]
   inventorySessions InventorySession[]
+  productCostHistory ProductCostHistory[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -199,6 +201,7 @@ model Product {
   saleItems     SaleItem[]
   saleReturnItems SaleReturnItem[]
   inventoryItems InventoryItem[]
+  costHistory ProductCostHistory[]
 
   @@index([tenantId])
   @@index([tenantId, categoryId])
@@ -246,6 +249,7 @@ model PurchaseOrder {
 
   @@index([tenantId])
   @@index([tenantId, supplierId])
+  productCostHistory ProductCostHistory[]
   @@map("purchase_orders")
 }
 
@@ -260,10 +264,43 @@ model PurchaseItem {
   product Product       @relation(fields: [productId], references: [id])
 
   @@index([orderId])
+  productCostHistory ProductCostHistory[]
   @@map("purchase_items")
 }
 
 // ─── SALES ───────────────────────────────────────────────────────────────────
+
+// E7 : historique du coût d'achat du produit (dernier prix d'achat + traçabilité).
+// NOTE : les produits existants n'ont aucune ligne rétroactive ; aucune donnée générée.
+model ProductCostHistory {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  productId      String   @map("product_id")
+  oldCost        Decimal? @map("old_cost") @db.Decimal(10, 3)
+  newCost        Decimal? @map("new_cost") @db.Decimal(10, 3)
+  source         ProductCostSource
+  purchaseId     String?  @map("purchase_id")
+  purchaseItemId String?  @map("purchase_item_id")
+  lineQty        Int?     @map("line_qty")
+  stockBefore    Int?     @map("stock_before")
+  userId         String   @map("user_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchase     PurchaseOrder? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  purchaseItem PurchaseItem? @relation(fields: [purchaseItemId], references: [id], onDelete: SetNull)
+  user         User          @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, productId, createdAt])
+  @@map("product_cost_history")
+}
+
+enum ProductCostSource {
+  CREATE
+  MANUAL_EDIT
+  PURCHASE_VALIDATE
+}
 
 model Sale {
   id            String        @id @default(uuid())
