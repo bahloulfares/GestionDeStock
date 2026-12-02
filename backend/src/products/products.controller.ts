@@ -80,6 +80,21 @@ export class ProductsController {
     return this.productsService.update(user.tenantId, id, dto, user.sub);
   }
 
+  // E7.4 : historique du coût d'achat, réservé ADMIN, filtré tenant, paginé.
+  @Get(':id/cost-history')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: "Historique du prix d'achat (ADMIN)" })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  getCostHistory(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
+  ) {
+    return this.productsService.getCostHistory(user.tenantId, id, page, limit);
+  }
+
   @Delete(':id')
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Soft-delete un produit (ADMIN)' })

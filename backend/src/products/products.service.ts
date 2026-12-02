@@ -224,6 +224,39 @@ export class ProductsService {
     return product;
   }
 
+  // E7.4 : historique du coût d'achat, ADMIN, filtré par tenant, paginé.
+  async getCostHistory(tenantId: string, productId: string, page = 1, limit = 20) {
+    const where = { tenantId, productId };
+    const skip = (page - 1) * limit;
+    const [data, total] = await Promise.all([
+      this.prisma.productCostHistory.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.productCostHistory.count({ where }),
+    ]);
+    return {
+      data: data.map((h) => ({
+        id: h.id,
+        productId: h.productId,
+        oldCost: h.oldCost !== null ? Number(h.oldCost) : null,
+        newCost: h.newCost !== null ? Number(h.newCost) : null,
+        source: h.source,
+        purchaseId: h.purchaseId,
+        purchaseItemId: h.purchaseItemId,
+        lineQty: h.lineQty,
+        stockBefore: h.stockBefore,
+        userId: h.userId,
+        createdAt: h.createdAt,
+      })),
+      total,
+      page,
+      limit,
+    };
+  }
+
   async findByIdOrFail(tenantId: string, id: string) {
     const product = await this.prisma.product.findFirst({
       where: { id, tenantId, isActive: true },
